@@ -1,5 +1,7 @@
 # PDF JavaScript 確認・除去ツール
 
+作成：S.Hashimoto ／ ライセンス：[CC0 1.0](LICENSE)（同梱ライブラリを除く）
+
 PDFに埋め込まれたJavaScriptなど、開いただけで勝手に動く仕掛けを一覧にして、何をするものかを説明するツールです。
 消したいものを選んで、取り除いたPDFを保存できます。
 
@@ -84,5 +86,10 @@ python3 build.py
 
 ## ライセンス
 
-組み込んでいるライブラリ（pdf-lib ほか）のライセンスは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にまとめています。
+このツール自体（`src/`、`build.py`、ドキュメントなど、S.Hashimoto が作成した部分）は [CC0 1.0](LICENSE)（パブリックドメイン）で公開しています。
+自由に使用・改変・再配布でき、作者表示も不要です。
+
+ただし、組み込んでいるライブラリ（pdf-lib ほか）はそれぞれのライセンス（MITなど）のままです。
+`index.html` にはこれらのライブラリが含まれるため、`index.html` を再配布するときは、ライブラリのライセンス表記を残してください。
+各ライブラリのライセンスは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にまとめています。
 同じ内容を `index.html` の中（ライブラリを埋め込んだ部分の冒頭のコメント）にも入れているので、`index.html` だけを配っても表記は欠けません。
