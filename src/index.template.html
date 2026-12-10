@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF JavaScript 確認・除去ツール</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1d2330; --muted: #5b6475; --line: #d9dde5;
+    --accent: #1f5fbf; --accent-weak: #e7effb;
+    --caution: #a84f00; --caution-weak: #fff1e0;
+    --danger: #1d2330;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+         background: var(--bg); color: var(--ink); line-height: 1.6; }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 24px; }
+  #drop { display: block; border: 2px dashed var(--accent); background: var(--card); border-radius: 12px; padding: 36px 20px;
+          text-align: center; cursor: pointer; transition: background .15s; }
+  #drop.over { background: var(--accent-weak); }
+  #drop strong { display: block; font-size: 1.1rem; margin-bottom: 4px; }
+  #drop span { color: var(--muted); font-size: .9rem; }
+  #file { display: none; }
+  #results { margin-top: 24px; display: grid; gap: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+  .card h2 { font-size: 1.05rem; margin: 0 0 8px; word-break: break-all; }
+  .summary { margin: 0 0 12px; }
+
+  .lv { display: inline-block; font-size: .78rem; font-weight: 700; padding: 1px 9px; border-radius: 999px; white-space: nowrap; }
+  .lv.info    { background: var(--accent-weak); color: var(--accent); border: 1px solid var(--accent); }
+  .lv.caution { background: var(--caution-weak); color: var(--caution); border: 1px solid var(--caution); }
+  .lv.danger  { background: var(--danger); color: #fff; border: 1px solid var(--danger); }
+  .lv.ok      { background: var(--accent-weak); color: var(--accent); border: 1px solid var(--accent); }
+  .lv.err     { background: #eee; color: #333; border: 1px solid #777; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+  button { font: inherit; font-size: .88rem; border: 1px solid var(--line); background: #fff; color: var(--ink);
+           padding: 5px 12px; border-radius: 8px; cursor: pointer; }
+  button:hover { background: #f0f2f5; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; padding: 8px 16px; font-size: .95rem; }
+  button.primary:hover { background: #174c99; }
+  button:disabled { opacity: .5; cursor: default; }
+
+  ul.items { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .item { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; border: 1px solid var(--line); border-left-width: 5px;
+          border-radius: 8px; padding: 10px 14px; background: #fcfcfd; }
+  .item.info { border-left-color: var(--accent); }
+  .item.caution { border-left-color: var(--caution); }
+  .item.danger { border-left-color: var(--danger); border-left-style: double; border-left-width: 6px; }
+  .item input[type=checkbox] { width: 18px; height: 18px; margin-top: 3px; cursor: pointer; }
+  .item .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .item .when { font-weight: 700; }
+  .item .where { color: var(--muted); font-size: .85rem; }
+  .item .lbl { font-weight: 400; font-size: .78rem; color: var(--muted); background: #eef0f4; border-radius: 4px; padding: 0 6px; margin-right: 6px; }
+  .item ul.explain { margin: 6px 0 0; padding-left: 1.2em; font-size: .92rem; }
+  .item ul.explain li { margin: 2px 0; }
+  .item ul.explain li .mark { font-weight: 700; margin-right: 4px; }
+  .item .row { display: flex; align-items: baseline; gap: 0; margin-top: 6px; font-size: .92rem; }
+  .item .row .lbl { flex: none; min-width: 6.2em; text-align: center; }
+  .item .row ul.explain { margin: 0; padding: 0; list-style: none; }
+  .lv.mini { font-size: .7rem; padding: 0 6px; margin-right: 6px; vertical-align: 1px; }
+  .item .row ul.explain li + li { margin-top: 4px; }
+  .item .row.after { font-size: .85rem; color: var(--muted); }
+  .item details { margin-top: 6px; font-size: .85rem; }
+  .item details summary { cursor: pointer; color: var(--accent); }
+  pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-all; font-size: .8rem;
+        background: #f1f3f6; padding: 8px 10px; border-radius: 6px; max-height: 14em; overflow: auto; }
+
+  .actions { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .result { margin-top: 12px; padding: 10px 14px; background: var(--accent-weak); border-radius: 8px; font-size: .92rem; }
+  .result.bad { background: var(--caution-weak); }
+  .dl { display: inline-block; margin-top: 6px; background: var(--accent); color: #fff; text-decoration: none;
+        padding: 7px 14px; border-radius: 8px; font-weight: 600; }
+  .dl::before { content: "⬇ "; }
+  .note { font-size: .85rem; color: var(--muted); margin: 6px 0 0; }
+  .legend { font-size: .85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px;
+            background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .legend-lead { flex-basis: 100%; font-size: .95rem; font-weight: 700; color: var(--ink); }
+  .legend-lead::before { content: "💡 "; }
+  details.help { margin-top: 32px; font-size: .9rem; color: var(--muted); }
+  details.help summary { cursor: pointer; color: var(--ink); }
+  .foot { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line); font-size: .8rem; color: var(--muted); }
+  .foot a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>PDF JavaScript 確認・除去ツール</h1>
+  <p class="lead">PDFに埋め込まれたJavaScriptなどの自動実行の仕掛けを一覧にし、何をするものかを説明します。消したいものを選んで取り除けます。<br>
+    処理はすべてこのブラウザの中で行い、ファイルはどこにも送信しません（オフラインでも動きます）。</p>
+
+  <label id="drop" for="file">
+    <strong>ここにPDFをドロップ（複数可）</strong>
+    <span>またはクリックしてファイルを選択 ― 読み込んだだけでは何も変更しません</span>
+  </label>
+  <input id="file" type="file" accept="application/pdf,.pdf" multiple>
+  <div class="legend">
+    <span class="legend-lead">PDFを読み込むと、見つかった項目ごとに次の3段階の目安を表示します：</span>
+    <span><span class="lv danger">⚠ 要注意</span> 外部への送信・ファイル実行・難読化など</span>
+    <span><span class="lv caution">▲ 注意</span> 印刷・URLを開く・文書を閉じるなど勝手に動くもの</span>
+    <span><span class="lv info">ℹ 一般的</span> フォームの計算・書式など普通の用途</span>
+  </div>
+
+  <div id="results"></div>
+
+  <details class="help">
+    <summary>このツールについて（調べる場所・説明の仕組み・注意点）</summary>
+    <ul>
+      <li><b>調べる場所：</b>文書を開いたときのアクション（OpenAction）、文書レベルのJavaScript、文書の自動実行アクション（閉じる・保存・印刷の前後）、
+        ページを開いた／閉じたときのアクション、フォーム欄や注釈のアクション（入力・計算・マウス操作など）、クリックで動くJavaScriptのリンク・ボタン・しおり。</li>
+      <li><b>最初のチェック：</b>開いただけで勝手に動くものと「要注意」のものにチェックが入ります。フォームの計算・書式やクリックで動くものは、
+        消すとフォームやボタンが働かなくなるため、最初はチェックなしです。</li>
+      <li><b>説明の仕組み：</b>よく使われる命令（print、submitForm、launchURL など）をパターンで見分けて説明しています。
+        すべてを正確に読み解くものではないので、判断に迷うときは「コードを見る」で中身を確認してください。</li>
+      <li><b>残すもの：</b>本文・フォント・画像・しおり・通常のリンク・PDF/Xの情報など。開いたときに特定ページを表示するだけの設定は一覧に出しません。</li>
+      <li><b>注意：</b>保存時にPDFの構造を書き直すため、ファイルサイズが少し変わることがあります。電子署名のあるPDFでは署名が無効になります。パスワードで保護されたPDFは処理できません。</li>
+    </ul>
+  </details>
+  <footer class="foot">
+    ソースコード・ライセンス：<a href="https://github.com/hellboy84/pdf-js-remover">github.com/hellboy84/pdf-js-remover</a>
+    ／ PDFの処理に <a href="https://github.com/Hopding/pdf-lib">pdf-lib</a>（MIT License）を使用しています。
+  </footer>
+</main>
+
+<script>/*__PDFLIB__*/</script>
+<script>
+(() => {
+  const { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFString, PDFHexString,
+          PDFRawStream, PDFStream, decodePDFRawStream } = PDFLib;
+  const N = (s) => PDFName.of(s);
+  const $ = (s) => document.querySelector(s);
+  const LOAD_OPTS = { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false };
+
+  const dropZone = $('#drop'), input = $('#file'), results = $('#results');
+  ['dragenter', 'dragover'].forEach(e => dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(e => dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.remove('over'); }));
+  dropZone.addEventListener('drop', ev => handleFiles(ev.dataTransfer.files));
+  input.addEventListener('change', () => { handleFiles(input.files); input.value = ''; });
+  async function handleFiles(files) { for (const f of files) await openFile(f); }
+
+  // =========================================================================
+  // PDF 低レベル helpers
+  // =========================================================================
+  function bytesToText(bytes) {
+    if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+    if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) return new TextDecoder('utf-8').decode(bytes.subarray(3));
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch { return new TextDecoder('latin1').decode(bytes); }
+  }
+  function textOf(ctx, v) {
+    v = ctx.lookup(v);
+    if (!v) return '';
+    if (v instanceof PDFString || v instanceof PDFHexString) return v.decodeText();
+    if (v instanceof PDFRawStream) {
+      try { return bytesToText(decodePDFRawStream(v).decode()); } catch { return '(読み取れないデータ)'; }
+    }
+    if (v instanceof PDFName) return v.decodeText ? v.decodeText() : v.asString().slice(1);
+    return String(v);
+  }
+  const nameOf = (v) => (v instanceof PDFName ? v.asString().slice(1) : null);
+  const dictOf = (o) => (o instanceof PDFDict ? o : (o instanceof PDFStream ? o.dict : null));
+
+  // アクション（/Next の連鎖も含む）を平らな配列に
+  function readActions(ctx, v, seen = new Set()) {
+    const out = [];
+    const d = ctx.lookup(v);
+    if (!(d instanceof PDFDict) || seen.has(d)) return out;
+    seen.add(d);
+    const s = nameOf(d.get(N('S'))) || '?';
+    const a = { type: s };
+    if (s === 'JavaScript') a.code = textOf(ctx, d.get(N('JS')));
+    else if (s === 'Named') a.name = nameOf(d.get(N('N'))) || '';
+    else if (s === 'URI') a.target = textOf(ctx, d.get(N('URI')));
+    else if (s === 'Launch' || s === 'GoToR' || s === 'SubmitForm' || s === 'ImportData') {
+      const f = ctx.lookup(d.get(N('F')));
+      a.target = f instanceof PDFDict ? textOf(ctx, f.get(N('F')) || f.get(N('UF'))) : textOf(ctx, f);
+      const win = ctx.lookup(d.get(N('Win')));
+      if (!a.target && win instanceof PDFDict) a.target = textOf(ctx, win.get(N('F')));
+    }
+    out.push(a);
+    const next = ctx.lookup(d.get(N('Next')));
+    if (next instanceof PDFArray) { for (let i = 0; i < next.size(); i++) out.push(...readActions(ctx, next.get(i), seen)); }
+    else if (next) out.push(...readActions(ctx, next, seen));
+    return out;
+  }
+
+  // 取り除いたアクションの本体（参照先オブジェクト）もファイルから消す
+  function purge(ctx, v, seen = new Set()) {
+    if (v instanceof PDFRef) {
+      const key = v.toString();
+      if (seen.has(key)) return;
+      seen.add(key);
+      const o = ctx.lookup(v);
+      ctx.delete(v);
+      v = o;
+    }
+    const d = dictOf(v);
+    if (d) {
+      for (const k of ['JS', 'Next', 'Names', 'Kids']) { const x = d.get(N(k)); if (x) purge(ctx, x, seen); }
+    } else if (v instanceof PDFArray) {
+      for (let i = 0; i < v.size(); i++) { const x = v.get(i); if (x instanceof PDFRef || x instanceof PDFDict) purge(ctx, x, seen); }
+    }
+  }
+  function removeKey(ctx, owner, key) { const v = owner.get(N(key)); owner.delete(N(key)); if (v) purge(ctx, v); }
+  function removeAAEntry(ctx, owner, key) {
+    const aaRaw = owner.get(N('AA'));
+    const aa = ctx.lookup(aaRaw);
+    if (!(aa instanceof PDFDict)) return;
+    const v = aa.get(N(key));
+    aa.delete(N(key));
+    if (v) purge(ctx, v);
+    if (aa.entries().length === 0) { owner.delete(N('AA')); if (aaRaw instanceof PDFRef) ctx.delete(aaRaw); }
+  }
+
+  // =========================================================================
+  // 説明（パターン判定）
+  // =========================================================================
+  const LV = { info: 1, caution: 2, danger: 3 };
+  const LV_LABEL = { info: 'ℹ 一般的', caution: '▲ 注意', danger: '⚠ 要注意' };
+  const MARK = { info: 'ℹ', caution: '▲', danger: '⚠' };
+  const short = (s, n = 80) => (s.length > n ? s.slice(0, n) + '…' : s);
+  const firstString = (s) => { const m = s.match(/(["'])((?:\\.|(?!\1).)*)\1/); return m ? m[2] : ''; };
+  const argOf = (code, fn) => { const m = code.match(new RegExp(fn + '\\s*\\(([^)]*)\\)')); return m ? m[1] : ''; };
+
+  const MENU = {
+    Print: '印刷ダイアログを開く', Close: '文書を閉じる', Quit: 'アプリを終了する', SaveAs: '名前を付けて保存', Save: '上書き保存',
+    FullScreen: '全画面表示にする', NextPage: '次のページへ', PrevPage: '前のページへ', FirstPage: '最初のページへ', LastPage: '最後のページへ',
+    GoBack: '前の表示に戻る', GoForward: '次の表示に進む', Find: '検索を開く', ZoomViewIn: '拡大', ZoomViewOut: '縮小'
+  };
+
+  const JS_RULES = [
+    { re: /\b(?:this\.|doc\.|event\.target\.)?print\s*\(/, fn: (c) => {
+        const a = argOf(c, 'print');
+        const silent = /bSilent\s*:\s*true/.test(a) || /bUI\s*:\s*false/.test(a) || /^\s*false\b/.test(a);
+        const extra = [];
+        if (/bShrinkToFit\s*:\s*true/.test(a)) extra.push('用紙に合わせて縮小');
+        if (/nStart|nEnd/.test(a)) extra.push('ページ範囲を指定');
+        const tail = extra.length ? `（${extra.join('・')}）` : '';
+        return silent
+          ? { lv: 'danger', text: `確認画面を出さずに、そのまま印刷を始めます${tail}。` }
+          : { lv: 'caution', text: `印刷ダイアログを表示します${tail}。勝手に印刷はしませんが、利用者の操作なしに画面が出ます。` };
+      } },
+    { re: /app\.alert\s*\(/, fn: (c) => { const s = firstString(c.slice(c.search(/app\.alert/))); return { lv: 'info', text: `メッセージを表示します${s ? `：「${short(s, 60)}」` : ''}。` }; } },
+    { re: /\bsubmitForm\s*\(/, fn: (c) => { const u = (c.match(/cURL\s*:\s*(["'])(.*?)\1/) || [])[2] || firstString(c.slice(c.search(/submitForm/))); return { lv: 'danger', text: `フォームの入力内容などを外部に送信します${u ? `（送信先：${short(u, 70)}）` : ''}。` }; } },
+    { re: /\b(?:app\.)?launchURL\s*\(|\bgetURL\s*\(/, fn: (c) => { const u = firstString(c.slice(c.search(/launchURL|getURL/))); return { lv: 'caution', text: `ブラウザでWebページを開きます${u ? `（${short(u, 70)}）` : ''}。` }; } },
+    { re: /\b(?:mailDoc|mailForm|mailMsg)\s*\(/, fn: () => ({ lv: 'caution', text: 'メールソフトを起動して、文書や内容をメールで送ろうとします。' }) },
+    { re: /\bexportDataObject\s*\(/, fn: (c) => /nLaunch\s*:\s*[12]/.test(c)
+        ? { lv: 'danger', text: 'PDFに添付されたファイルを取り出して、開く／実行しようとします。' }
+        : { lv: 'caution', text: 'PDFに添付されたファイルを取り出して保存しようとします。' } },
+    { re: /\b(?:importDataObject|importAnFDF|importXFAData|importTextData|importIcon|importSound)\s*\(/, fn: () => ({ lv: 'caution', text: 'パソコン上の別のファイルを読み込もうとします。' }) },
+    { re: /\b(?:SOAP|Net\.HTTP|Net\.Discovery)\b/, fn: () => ({ lv: 'danger', text: 'インターネットと通信する命令が含まれます。' }) },
+    { re: /\b(?:eval\s*\(|unescape\s*\(|String\.fromCharCode|atob\s*\()/, fn: () => ({ lv: 'danger', text: 'コードを隠して（難読化して）実行する書き方が含まれます。不審なPDFでよく見られます。' }) },
+    { re: /(?:%u[0-9a-f]{4}.*){16}|(?:\\x[0-9a-f]{2}.*){40}/is, fn: () => ({ lv: 'danger', text: '機械語のような長い符号化文字列が含まれます。攻撃用PDFの典型的な特徴です。' }) },
+    { re: /\bapp\.(?:trustedFunction|beginPriv)\b/, fn: () => ({ lv: 'caution', text: '特別な権限が必要な処理を呼び出そうとします。' }) },
+    { re: /\bidentity\.(?:name|email|loginName|corporation)/, fn: () => ({ lv: 'caution', text: '利用者の名前・メールアドレスなどの情報を読み取ろうとします。' }) },
+    { re: /\bcloseDoc\s*\(/, fn: () => ({ lv: 'caution', text: '文書を自動的に閉じます。' }) },
+    { re: /\bsaveAs\s*\(/, fn: () => ({ lv: 'caution', text: 'ファイルを保存しようとします。' }) },
+    { re: /\bexecMenuItem\s*\(/, fn: (c) => { const m = firstString(c.slice(c.search(/execMenuItem/))); return { lv: 'caution', text: `メニュー操作を実行します${m ? `：${MENU[m] || m}` : ''}。` }; } },
+    { re: /\bapp\.(?:setTimeOut|setInterval)\s*\(/, fn: () => ({ lv: 'caution', text: '一定時間後に、または定期的に処理を繰り返します。' }) },
+    { re: /\bfs\.isFullScreen\s*=\s*true|\bfullScreen\b/, fn: () => ({ lv: 'caution', text: '全画面表示に切り替えます。' }) },
+    { re: /\bapp\.(?:viewerVersion|viewerType|platform|viewerVariation)\b/, fn: () => ({ lv: 'info', text: '閲覧ソフトの種類やバージョンを調べています。' }) },
+    { re: /\bpageNum\s*=(?!=)/, fn: () => ({ lv: 'info', text: '表示するページを移動します。' }) },
+    { re: /\b(?:zoom|zoomType)\s*=(?!=)/, fn: () => ({ lv: 'info', text: '表示倍率を変えます。' }) },
+    { re: /\bAF(?:Number|Percent|Date|Time|Special)_Format(?:Ex)?\s*\(/, fn: () => ({ lv: 'info', text: 'フォーム欄の表示形式（数値・日付など）を整えます。一般的なフォーム機能です。' }) },
+    { re: /\bAF(?:Number|Percent|Date|Time|Special)_Keystroke(?:Ex)?\s*\(/, fn: () => ({ lv: 'info', text: 'フォーム欄に入力できる文字を制限します（数字だけ、など）。一般的なフォーム機能です。' }) },
+    { re: /\bdirty\s*=\s*false/, fn: () => ({ lv: 'info', text: '「変更あり」の印を消します（閉じるときの保存確認を出さないようにする処理）。' }) },
+    { re: /\bAFSimple_Calculate\s*\(|\bevent\.value\s*=(?!=)/, fn: () => ({ lv: 'info', text: 'フォーム欄の値を計算・設定します。一般的なフォーム機能です。' }) },
+    { re: /\bAFRange_Validate\s*\(|\bevent\.rc\s*=(?!=)/, fn: () => ({ lv: 'info', text: '入力値が正しいかチェックします。一般的なフォーム機能です。' }) },
+    { re: /\bresetForm\s*\(/, fn: () => ({ lv: 'info', text: 'フォームの入力内容をリセットします。' }) },
+    { re: /\bgetField\s*\(/, fn: () => ({ lv: 'info', text: 'フォーム欄の値を読み書きします。' }) },
+  ];
+
+  function explainJS(code) {
+    const c = (code || '').trim();
+    if (!c) return [{ lv: 'info', text: '中身が空のスクリプトです（何もしません）。' }];
+    const out = [];
+    for (const r of JS_RULES) if (r.re.test(c)) out.push(r.fn(c));
+    if (!out.length) out.push({ lv: 'caution', text: '内容をパターンから判定できませんでした。「コードを見る」で中身を確認してください。' });
+    return out;
+  }
+
+  function explainAction(a) {
+    switch (a.type) {
+      case 'JavaScript': return explainJS(a.code);
+      case 'Named': {
+        const n = a.name;
+        if (n === 'Print') return [{ lv: 'caution', text: '印刷ダイアログを表示します（メニューの［印刷］を実行）。' }];
+        if (/^(Next|Prev|First|Last)Page$|^Go(Back|Forward)$/.test(n)) return [{ lv: 'info', text: `ページを移動します（${MENU[n] || n}）。` }];
+        return [{ lv: 'caution', text: `メニュー操作を実行します：${MENU[n] || n}。` }];
+      }
+      case 'URI': return [{ lv: 'caution', text: `ブラウザでWebページを開きます${a.target ? `（${short(a.target, 70)}）` : ''}。` }];
+      case 'Launch': return [{ lv: 'danger', text: `パソコン上のファイルやプログラムを起動します${a.target ? `（${short(a.target, 70)}）` : ''}。` }];
+      case 'SubmitForm': return [{ lv: 'danger', text: `フォームの入力内容を外部に送信します${a.target ? `（送信先：${short(a.target, 70)}）` : ''}。` }];
+      case 'ImportData': return [{ lv: 'caution', text: '別のファイルからフォームのデータを読み込みます。' }];
+      case 'ResetForm': return [{ lv: 'info', text: 'フォームの入力内容をリセットします。' }];
+      case 'GoTo': return [{ lv: 'info', text: '文書内の指定した場所へ移動します。' }];
+      case 'GoToR': return [{ lv: 'info', text: `別のPDFファイルを開きます${a.target ? `（${short(a.target, 70)}）` : ''}。` }];
+      case 'GoToE': return [{ lv: 'caution', text: '添付されたPDFを開きます。' }];
+      case 'Sound': case 'Movie': case 'Rendition': case 'RichMediaExecute':
+        return [{ lv: 'caution', text: '音声や動画などのメディアを再生します。' }];
+      case 'Hide': case 'SetOCGState': return [{ lv: 'info', text: '表示・非表示を切り替えます。' }];
+      default: return [{ lv: 'caution', text: `種類「${a.type}」のアクションです。` }];
+    }
+  }
+  const maxLv = (list) => list.reduce((m, e) => (LV[e.lv] > LV[m] ? e.lv : m), 'info');
+
+  // =========================================================================
+  // スキャン：見つかったものを項目として返す（この時点では何も変えない）
+  // =========================================================================
+  const DOC_AA = { WC: '文書を閉じる前', WS: '保存する前', DS: '保存した後', WP: '印刷する前', DP: '印刷した後' };
+  const PAGE_AA = { O: 'ページを開いたとき', C: 'ページを閉じたとき' };
+  const FIELD_AA = {
+    K: '文字を入力したとき', F: '表示形式を整えるとき', V: '入力値を確定するとき', C: '値を計算するとき',
+    E: 'マウスが乗ったとき', X: 'マウスが離れたとき', D: 'マウスボタンを押したとき', U: 'クリックしたとき',
+    Fo: 'この欄を選んだとき（クリックやTabキーで）', Bl: 'この欄の選択が外れたとき（別の場所に移ったとき）',
+    PO: 'そのページを開いたとき', PC: 'そのページを閉じたとき', PV: 'そのページが見えたとき', PI: 'そのページが見えなくなったとき'
+  };
+  const AUTO_FIELD_KEYS = new Set(['PO', 'PC', 'PV', 'PI']);       // 開いただけで動く
+  const FORM_KEYS = new Set(['K', 'F', 'V', 'C']);                  // フォーム機能
+  const SUBTYPE = { Link: 'リンク', Widget: 'フォーム欄／ボタン', Screen: 'メディア', RichMedia: 'メディア', FileAttachment: '添付ファイル注釈' };
+
+  function scan(doc) {
+    const ctx = doc.context, cat = doc.catalog, items = [];
+    const pageNo = new Map(), annotPage = new Map();
+    doc.getPages().forEach((p, i) => {
+      pageNo.set(p.ref.toString(), i + 1);
+      const annots = ctx.lookup(p.node.get(N('Annots')));
+      if (annots instanceof PDFArray) for (let j = 0; j < annots.size(); j++) {
+        const r = annots.get(j); if (r instanceof PDFRef) annotPage.set(r.toString(), i + 1);
+      }
+    });
+    const fieldName = (d) => {
+      const parts = []; let cur = d, guard = 0;
+      while (cur instanceof PDFDict && guard++ < 20) {
+        const t = cur.get(N('T')); if (t) parts.unshift(textOf(ctx, t));
+        cur = ctx.lookup(cur.get(N('Parent')));
+      }
+      return parts.join('.');
+    };
+    const add = (o) => {
+      const expl = o.acts.flatMap(explainAction);
+      const lv = maxLv(expl);
+      items.push({ ...o, expl, lv, checked: o.auto || lv === 'danger' });
+    };
+
+    // 1) 文書を開いたとき
+    const oa = cat.get(N('OpenAction'));
+    if (ctx.lookup(oa) instanceof PDFDict) {
+      const acts = readActions(ctx, oa);
+      if (acts.some(a => a.type !== 'GoTo')) add({ when: '文書を開いたとき', where: '文書全体（OpenAction）', acts, auto: true,
+        remove: () => removeKey(ctx, cat, 'OpenAction') });
+    }
+    // 2) 文書レベルのJavaScript（開くと実行）
+    const names = ctx.lookup(cat.get(N('Names')));
+    const jsTree = names instanceof PDFDict ? ctx.lookup(names.get(N('JavaScript'))) : null;
+    if (jsTree instanceof PDFDict) {
+      const flat = ctx.lookup(jsTree.get(N('Names')));
+      if (flat instanceof PDFArray && !jsTree.get(N('Kids'))) {
+        for (let i = 0; i + 1 < flat.size(); i += 2) {
+          const key = textOf(ctx, flat.get(i));
+          add({ when: '文書を開いたとき', where: `文書レベルのJavaScript「${key}」`, acts: readActions(ctx, flat.get(i + 1)), auto: true,
+            remove: () => {
+              for (let k = 0; k + 1 < flat.size(); k += 2) if (textOf(ctx, flat.get(k)) === key) {
+                const v = flat.get(k + 1); flat.remove(k + 1); flat.remove(k); purge(ctx, v); break;
+              }
+              if (flat.size() === 0) removeKey(ctx, names, 'JavaScript');
+            } });
+        }
+      } else {
+        const acts = [];
+        (function walk(node) {
+          node = ctx.lookup(node); if (!(node instanceof PDFDict)) return;
+          const arr = ctx.lookup(node.get(N('Names')));
+          if (arr instanceof PDFArray) for (let i = 1; i < arr.size(); i += 2) acts.push(...readActions(ctx, arr.get(i)));
+          const kids = ctx.lookup(node.get(N('Kids')));
+          if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) walk(kids.get(i));
+        })(jsTree);
+        add({ when: '文書を開いたとき', where: '文書レベルのJavaScript（まとめて）', acts, auto: true, remove: () => removeKey(ctx, names, 'JavaScript') });
+      }
+    }
+    // 3) 文書の自動実行（閉じる・保存・印刷）
+    const addAA = (owner, labels, whereText, autoFn) => {
+      const aa = ctx.lookup(owner.get(N('AA')));
+      if (!(aa instanceof PDFDict)) return;
+      for (const [k, v] of aa.entries()) {
+        const key = k.asString().slice(1);
+        add({ when: labels[key] || `イベント「${key}」`, where: whereText, acts: readActions(ctx, v), auto: autoFn(key),
+          formKey: FORM_KEYS.has(key) && labels === FIELD_AA, remove: () => removeAAEntry(ctx, owner, key) });
+      }
+    };
+    addAA(cat, DOC_AA, '文書全体', () => true);
+
+    // 4) ページ・注釈・フォーム欄・しおり
+    for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+      const d = dictOf(obj);
+      if (!d || d === cat) continue;
+      const type = nameOf(d.get(N('Type'))), st = nameOf(d.get(N('Subtype')));
+      const rs = ref.toString();
+      if (pageNo.has(rs)) { addAA(d, PAGE_AA, `${pageNo.get(rs)}ページ目`, () => true); continue; }
+      const isField = st === 'Widget' || d.get(N('FT')) || d.get(N('T'));
+      const isOutline = !st && d.get(N('Title')) && (d.get(N('Parent')) || d.get(N('Dest')) || d.get(N('A')));
+      let where;
+      if (isOutline) where = `しおり「${short(textOf(ctx, d.get(N('Title'))), 40)}」`;
+      else {
+        const pg = annotPage.get(rs);
+        const fname = isField ? fieldName(d) : '';
+        const kind = isField ? 'フォーム欄／ボタン' : (st ? (SUBTYPE[st] || `注釈（${st}）`) : null);
+        if (!kind && !d.get(N('AA')) && !d.get(N('A'))) continue;
+        where = [pg ? `${pg}ページ目の` : '', kind || 'オブジェクト', fname ? `「${short(fname, 40)}」` : ''].join('');
+      }
+      if (d.get(N('AA'))) addAA(d, FIELD_AA, where, (k) => AUTO_FIELD_KEYS.has(k));
+      const a = d.get(N('A'));
+      if (a && ctx.lookup(a) instanceof PDFDict && (st || isOutline)) {
+        const acts = readActions(ctx, a);
+        if (acts.some(x => x.type === 'JavaScript' || x.type === 'Launch')) {
+          add({ when: 'クリックしたとき', where, acts, auto: false, clickable: true, remove: () => removeKey(ctx, d, 'A') });
+        }
+      }
+    }
+    return items;
+  }
+
+  // =========================================================================
+  // UI
+  // =========================================================================
+  function el(tag, attrs = {}, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
+    }
+    kids.flat().forEach(k => k != null && e.append(k));
+    return e;
+  }
+  const lvBadge = (lv) => el('span', { class: `lv ${lv}` }, LV_LABEL[lv]);
+
+  function codeOf(acts) {
+    return acts.map(a => a.type === 'JavaScript' ? a.code
+      : a.type === 'Named' ? `[メニュー操作] ${a.name}`
+      : `[${a.type}]${a.target ? ' ' + a.target : ''}`).join('\n\n');
+  }
+
+  async function openFile(file) {
+    const card = el('section', { class: 'card' }, el('h2', {}, file.name), el('p', { class: 'note' }, '読み込み中…'));
+    results.prepend(card);
+    const status = card.querySelector('.note');
+    let bytes, doc, items;
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer());
+      doc = await PDFDocument.load(bytes, LOAD_OPTS);
+      if (doc.isEncrypted) {
+        status.replaceWith(el('p', {}, el('span', { class: 'lv err' }, '処理できません'),
+          ' パスワードや権限で保護されたPDFです。保護を解除してから読み込んでください。'));
+        return;
+      }
+      items = scan(doc);
+    } catch (e) {
+      status.replaceWith(el('p', {}, el('span', { class: 'lv err' }, 'エラー'), ` 読み込めませんでした：${e.message || e}`));
+      return;
+    }
+    if (!items.length) {
+      status.replaceWith(el('p', {}, el('span', { class: 'lv ok' }, '✓ 問題なし'), ' JavaScriptや自動実行の仕掛けは見つかりませんでした。'));
+      return;
+    }
+
+    const counts = { danger: 0, caution: 0, info: 0 };
+    items.forEach(it => counts[it.lv]++);
+    const summary = el('p', { class: 'summary' }, `${items.length}件 見つかりました：`,
+      ...['danger', 'caution', 'info'].filter(k => counts[k]).map(k => el('span', {}, ' ', lvBadge(k), ` ${counts[k]}件`)));
+
+    const checks = [];
+    const list = el('ul', { class: 'items' }, items.map((it, idx) => {
+      const cb = el('input', { type: 'checkbox', 'aria-label': `${it.when} ${it.where} を削除する` });
+      cb.checked = it.checked; checks.push(cb);
+      const code = codeOf(it.acts);
+      const after = it.formKey ? 'このフォーム欄の自動計算・書式・入力チェックが働かなくなります。'
+        : it.clickable ? 'このリンク・ボタンをクリックしても何も起きなくなります。'
+        : 'この動作が起きなくなります。本文や画像など、文書の中身には影響しません。';
+      return el('li', { class: `item ${it.lv}` },
+        cb,
+        el('div', {},
+          el('div', { class: 'head' }, lvBadge(it.lv), el('span', { class: 'when' }, el('span', { class: 'lbl' }, 'いつ動作する？'), it.when), el('span', { class: 'where' }, el('span', { class: 'lbl' }, '場所'), it.where)),
+          el('div', { class: 'row' }, el('span', { class: 'lbl' }, '何が起きる？'),
+            el('ul', { class: 'explain' }, it.expl.map(x => el('li', {}, it.expl.length > 1 ? el('span', { class: `lv mini ${x.lv}` }, LV_LABEL[x.lv]) : null, x.text)))),
+          el('div', { class: 'row after' }, el('span', { class: 'lbl' }, '消すと？'), el('span', {}, after)),
+          el('details', { open: code.length <= 200 }, el('summary', {}, 'コードを見る'), el('pre', {}, code || '(空)'))
+        ));
+    }));
+
+    const setAll = (fn) => () => { checks.forEach((c, i) => (c.checked = fn(i))); update(); };
+    const btnApply = el('button', { class: 'primary' }, '');
+    const resultBox = el('div');
+    const update = () => {
+      const n = checks.filter(c => c.checked).length;
+      btnApply.textContent = n ? `選択した ${n} 件を削除して保存` : '削除する項目を選んでください';
+      btnApply.disabled = !n;
+    };
+    checks.forEach(c => c.addEventListener('change', update));
+    update();
+
+    let lastUrl = null;
+    btnApply.addEventListener('click', async () => {
+      btnApply.disabled = true;
+      resultBox.replaceChildren(el('p', { class: 'note' }, '処理中…'));
+      try {
+        const sel = checks.map(c => c.checked);
+        // 毎回元のファイルから作り直す（選び直して何度でも保存できる）
+        const work = await PDFDocument.load(bytes, LOAD_OPTS);
+        const workItems = scan(work);
+        if (workItems.length !== items.length) throw new Error('再読み込みで項目数が一致しませんでした');
+        workItems.forEach((it, i) => { if (sel[i]) it.remove(); });
+        const out = await work.save({ useObjectStreams: false, addDefaultPage: false, updateFieldAppearances: false });
+
+        // 検証：保存したものを読み直して数える
+        const check = await PDFDocument.load(out, LOAD_OPTS);
+        const left = scan(check).length;
+        const removed = sel.filter(Boolean).length, expected = items.length - removed;
+        const okPages = check.getPageCount() === doc.getPageCount();
+        const ok = left === expected && okPages;
+
+        if (lastUrl) URL.revokeObjectURL(lastUrl);
+        lastUrl = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
+        const outName = file.name.replace(/\.pdf$/i, '') + '_noJS.pdf';
+        resultBox.replaceChildren(el('div', { class: `result${ok ? '' : ' bad'}` },
+          el('div', {}, ok
+            ? `✓ ${removed}件を削除しました。${expected ? `選ばなかった ${expected}件はそのまま残しています。` : 'JavaScript・自動実行の仕掛けは残っていません。'}（${check.getPageCount()}ページ・元と同じ）`
+            : `▲ 確認で想定と違う結果になりました（残り ${left}件／想定 ${expected}件${okPages ? '' : '・ページ数が元と異なります'}）。念のため内容を確認してください。`),
+          el('a', { class: 'dl', href: lastUrl, download: outName }, `${outName} をダウンロード`)));
+      } catch (e) {
+        resultBox.replaceChildren(el('div', { class: 'result bad' }, `エラー：${e.message || e}`));
+      } finally { update(); }
+    });
+
+    status.replaceWith(
+      summary,
+      el('div', { class: 'toolbar' },
+        el('button', { onclick: setAll(i => items[i].checked) }, 'おすすめの選択に戻す'),
+        el('button', { onclick: setAll(() => true) }, 'すべて選択'),
+        el('button', { onclick: setAll(() => false) }, 'すべて解除')),
+      list,
+      el('div', { class: 'actions' }, btnApply,
+        el('span', { class: 'note' }, '元のファイルは変更されません。別名のPDFとしてダウンロードします。')),
+      resultBox
+    );
+  }
+})();
+</script>
+</body>
+</html>
