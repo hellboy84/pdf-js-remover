@@ -85,3 +85,4 @@ python3 build.py
 ## ライセンス
 
 組み込んでいるライブラリ（pdf-lib ほか）のライセンスは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にまとめています。
+同じ内容を `index.html` の中（ライブラリを埋め込んだ部分の冒頭のコメント）にも入れているので、`index.html` だけを配っても表記は欠けません。
